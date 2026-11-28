@@ -44,7 +44,15 @@ public partial class CallPopupWindow : Window
 
     private void ApplyAppearance()
     {
-        Opacity = Math.Clamp(_settings.Opacity, 0.3, 1.0);
+        var op = Math.Clamp(_settings.Opacity, 0.3, 1.0);
+
+        // Fade only the card background, not the whole window: applying
+        // Window.Opacity would fade the text too and make it unreadable.
+        if (RootBorder.Background is Avalonia.Media.ISolidColorBrush sb)
+            RootBorder.Background = new Avalonia.Media.SolidColorBrush(sb.Color, op);
+        else
+            Opacity = op; // fallback if the theme brush isn't a solid color
+
         var radius = Math.Clamp(_settings.CornerRadius, 0, 32);
         RootBorder.CornerRadius = new CornerRadius(radius);
         IconBorder.CornerRadius = new CornerRadius(Math.Max(4, radius - 2));

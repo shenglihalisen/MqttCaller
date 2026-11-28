@@ -20,6 +20,12 @@ public class AppSettings
     /// <summary>Optional explicit full topic; overrides auto-composition when set.</summary>
     public string FullTopicOverride { get; set; } = "";
 
+    // ---- Acknowledgement ----
+    /// <summary>Publish a receipt confirmation after a message is received.</summary>
+    public bool AckEnabled { get; set; } = true;
+    /// <summary>Optional explicit ack topic; empty means "&lt;full topic&gt;_ack".</summary>
+    public string AckTopic { get; set; } = "";
+
     // ---- Behavior ----
     public bool SpeechEnabled { get; set; } = true;
     public int DefaultRepeat { get; set; } = 1;
@@ -42,6 +48,14 @@ public class AppSettings
             : (string.IsNullOrWhiteSpace(User) || string.IsNullOrWhiteSpace(Project)
                 ? Topic
                 : $"{User}/{Project}/{Topic}");
+
+    /// <summary>
+    /// Topic this device publishes receipts to. Defaults to the call topic plus
+    /// "_ack", e.g. user/project/call_ack.
+    /// </summary>
+    [JsonIgnore]
+    public string FullAckTopic =>
+        !string.IsNullOrWhiteSpace(AckTopic) ? AckTopic.Trim() : FullTopic + "_ack";
 
     // ---- Persistence ----
     private static readonly JsonSerializerOptions JsonOptions = new()

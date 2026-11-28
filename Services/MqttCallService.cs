@@ -112,13 +112,17 @@ public class MqttCallService : IAsyncDisposable
         }
     }
 
-    private Task OnMessageReceivedAsync(MqttApplicationMessageReceivedEventArgs e)
+    private async Task OnMessageReceivedAsync(MqttApplicationMessageReceivedEventArgs e)
     {
-        if (_settings.Paused) return Task.CompletedTask;
+        if (_settings.Paused) return;
 
         var raw = Encoding.UTF8.GetString(e.ApplicationMessage.PayloadSegment);
         var msg = CallMessageParser.Parse(raw);
         Logger.Info($"收到消息: {msg.Content} (speech={msg.Speech}, repeat={msg.Repeat})");
+
+        // Receipt first: the sender should learn about delivery even if the
+        // popup later fails to render.
+        await PublishAckAsync(msg);
 
         Dispatcher.UIThread.Post(() =>
         {
@@ -126,7 +130,41 @@ public class MqttCallService : IAsyncDisposable
             var repeat = (_settings.SpeechEnabled && msg.Speech) ? msg.Repeat : 0;
             _popup.Show(msg, repeat);
         });
-        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Publish a receipt on the ack topic so the sender knows this device
+    /// received the call. Payload: {"ack":true,"content":"...","ts":...,"source":"PC-NAME"}.
+    /// </summary>
+    private async Task PublishAckAsync(CallMessage msg)
+    {
+        if (!_settings.AckEnabled) return;
+        var client = _client;
+        if (client is null || !client.IsConnected) return;
+
+        try
+        {
+            var payload = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                ack = true,
+                content = msg.Content,
+                ts = DateTimeOffset.Now.ToUnixTimeMilliseconds(),
+                source = Environment.MachineName
+            });
+
+            var message = new MqttApplicationMessageBuilder()
+                .WithTopic(_settings.FullAckTopic)
+                .WithPayload(payload)
+                .WithQualityOfServiceLevel(MQTTnet.Protocol.MqttQualityOfServiceLevel.AtLeastOnce)
+                .Build();
+
+            await client.PublishAsync(message);
+            Logger.Info($"已回执 → {_settings.FullAckTopic}");
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("回执发送失败", ex);
+        }
     }
 
     /// <summary>Re-connect with current settings.</summary>

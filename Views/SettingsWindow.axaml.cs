@@ -32,6 +32,7 @@ public partial class SettingsWindow : Window
         ProjectBox.TextChanged += (_, _) => UpdateTopicHint();
         TopicBox.TextChanged += (_, _) => UpdateTopicHint();
         FullTopicBox.TextChanged += (_, _) => UpdateTopicHint();
+        AckTopicBox.TextChanged += (_, _) => UpdateTopicHint();
     }
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)
@@ -69,6 +70,9 @@ public partial class SettingsWindow : Window
         DisplaySecondsBox.Value = _settings.DisplaySeconds;
         PausedCheck.IsChecked = _settings.Paused;
 
+        AckCheck.IsChecked = _settings.AckEnabled;
+        AckTopicBox.Text = _settings.AckTopic;
+
         OpacityBox.Value = (decimal)_settings.Opacity;
         CornerRadiusBox.Value = _settings.CornerRadius;
 
@@ -91,11 +95,13 @@ public partial class SettingsWindow : Window
         var p = ProjectBox.Text?.Trim() ?? "";
         var t = string.IsNullOrWhiteSpace(TopicBox.Text) ? "call" : TopicBox.Text!.Trim();
         var full = FullTopicBox.Text?.Trim() ?? "";
-        TopicHint.Text = !string.IsNullOrEmpty(full)
-            ? $"将订阅：{full}"
-            : (u.Length > 0 && p.Length > 0
-                ? $"将订阅：{u}/{p}/{t}"
-                : $"将订阅：{t}（填写用户名和项目名后自动拼接）");
+        var callTopic = !string.IsNullOrEmpty(full)
+            ? full
+            : (u.Length > 0 && p.Length > 0 ? $"{u}/{p}/{t}" : t);
+        TopicHint.Text = $"将订阅：{callTopic}";
+
+        var ack = AckTopicBox.Text?.Trim() ?? "";
+        AckHint.Text = $"回执将发布到：{(ack.Length > 0 ? ack : callTopic + "_ack")}";
     }
 
     private async void SaveButton_OnClick(object? sender, RoutedEventArgs e)
@@ -113,6 +119,8 @@ public partial class SettingsWindow : Window
         _settings.DefaultRepeat = (int)(RepeatBox.Value ?? 1);
         _settings.DisplaySeconds = (int)(DisplaySecondsBox.Value ?? 15);
         _settings.Paused = PausedCheck.IsChecked ?? false;
+        _settings.AckEnabled = AckCheck.IsChecked ?? true;
+        _settings.AckTopic = AckTopicBox.Text?.Trim() ?? "";
 
         _settings.Opacity = (double)(OpacityBox.Value ?? 1m);
         _settings.CornerRadius = (int)(CornerRadiusBox.Value ?? 18);
