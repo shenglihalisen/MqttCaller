@@ -66,15 +66,20 @@ public partial class SettingsWindow : Window
         FullTopicBox.Text = _settings.FullTopicOverride;
 
         SpeechCheck.IsChecked = _settings.SpeechEnabled;
-        RepeatBox.Value = _settings.DefaultRepeat;
-        DisplaySecondsBox.Value = _settings.DisplaySeconds;
+        RepeatSlider.Value = Math.Clamp(_settings.DefaultRepeat, 1, 10);
+        DurationSlider.Value = Math.Clamp(_settings.DisplaySeconds, 3, 180);
         PausedCheck.IsChecked = _settings.Paused;
 
         AckCheck.IsChecked = _settings.AckEnabled;
         AckTopicBox.Text = _settings.AckTopic;
 
-        OpacityBox.Value = (decimal)_settings.Opacity;
-        CornerRadiusBox.Value = _settings.CornerRadius;
+        OpacitySlider.Value = Math.Clamp(_settings.Opacity, 0.3, 1.0);
+        CornerSlider.Value = Math.Clamp(_settings.CornerRadius, 0, 32);
+        OpacitySlider.ValueChanged += (_, _) => UpdatePreview();
+        CornerSlider.ValueChanged += (_, _) => UpdatePreview();
+        DurationSlider.ValueChanged += (_, _) => UpdatePreview();
+        RepeatSlider.ValueChanged += (_, _) => UpdatePreview();
+        UpdatePreview();
 
         foreach (var item in PositionCombo.Items.OfType<ComboBoxItem>())
         {
@@ -87,6 +92,29 @@ public partial class SettingsWindow : Window
         PositionCombo.SelectedItem ??= PositionCombo.Items[0];
 
         StartupCheck.IsChecked = _settings.RunAtStartup;
+    }
+
+    /// <summary>
+    /// Reflect slider values in the preview card and the value labels.
+    /// Opacity is applied to the card background only, matching the real popup.
+    /// </summary>
+    private void UpdatePreview()
+    {
+        if (PreviewCard is null) return;
+
+        var op = Math.Clamp(OpacitySlider.Value, 0.3, 1.0);
+        var radius = Math.Clamp(CornerSlider.Value, 0, 32);
+
+        PreviewCard.Background = new Avalonia.Media.SolidColorBrush(
+            Avalonia.Media.Color.Parse("#FFFFFF"), op);
+        PreviewCard.BorderBrush = new Avalonia.Media.SolidColorBrush(
+            Avalonia.Media.Color.Parse("#FFFFFF"), op * 0.45);
+        PreviewCard.CornerRadius = new Avalonia.CornerRadius(radius);
+
+        OpacityValue.Text = $"{op:0.00}";
+        CornerValue.Text = $"{radius:0}";
+        DurationValue.Text = $"{(int)DurationSlider.Value} 秒";
+        RepeatValue.Text = $"{(int)RepeatSlider.Value} 次";
     }
 
     private void UpdateTopicHint()
@@ -116,14 +144,14 @@ public partial class SettingsWindow : Window
         _settings.FullTopicOverride = FullTopicBox.Text?.Trim() ?? "";
 
         _settings.SpeechEnabled = SpeechCheck.IsChecked ?? true;
-        _settings.DefaultRepeat = (int)(RepeatBox.Value ?? 1);
-        _settings.DisplaySeconds = (int)(DisplaySecondsBox.Value ?? 15);
+        _settings.DefaultRepeat = Math.Clamp((int)RepeatSlider.Value, 1, 10);
+        _settings.DisplaySeconds = Math.Clamp((int)DurationSlider.Value, 3, 180);
         _settings.Paused = PausedCheck.IsChecked ?? false;
         _settings.AckEnabled = AckCheck.IsChecked ?? true;
         _settings.AckTopic = AckTopicBox.Text?.Trim() ?? "";
 
-        _settings.Opacity = (double)(OpacityBox.Value ?? 1m);
-        _settings.CornerRadius = (int)(CornerRadiusBox.Value ?? 18);
+        _settings.Opacity = Math.Clamp(OpacitySlider.Value, 0.3, 1.0);
+        _settings.CornerRadius = Math.Clamp((int)CornerSlider.Value, 0, 32);
         if (PositionCombo.SelectedItem is ComboBoxItem ci && ci.Tag is string tag)
             _settings.PopupPosition = tag;
 

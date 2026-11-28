@@ -42,6 +42,13 @@ public partial class App : Application
 
             // Connect in the background; failures surface in the tray/settings status.
             _ = MqttService.StartAsync();
+
+            // Allow "--settings" to open the settings window right away (handy for shortcuts).
+            if (Environment.GetCommandLineArgs().Any(a =>
+                    a.Equals("--settings", StringComparison.OrdinalIgnoreCase)))
+            {
+                ShowSettings();
+            }
         }
 
         base.OnFrameworkInitializationCompleted();
