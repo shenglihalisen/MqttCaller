@@ -16,9 +16,17 @@ public class CallPopupService
 {
     private const int MaxVisible = 5;
 
+    private const int SlideDurationMs = 200;
+
     private readonly CallSpeechService _speech;
     private readonly AppSettings _settings;
     private readonly List<CallPopupWindow> _windows = new();
+
+    // Per-window slide state: a card that already exists glides to its new
+    // slot; a card that just appeared is placed directly.
+    private readonly HashSet<CallPopupWindow> _placed = new();
+    private readonly Dictionary<CallPopupWindow, DispatcherTimer> _slides = new();
+    private readonly Dictionary<CallPopupWindow, PixelPoint> _slideTargets = new();
 
     public CallPopupService(CallSpeechService speech, AppSettings settings)
     {
@@ -75,6 +83,8 @@ public class CallPopupService
 
     private void OnWindowClosed(CallPopupWindow win)
     {
+        StopSlide(win);
+        _placed.Remove(win);
         if (_windows.Remove(win))
             Relayout();
     }
@@ -137,22 +147,82 @@ public class CallPopupService
             if (stackUp)
             {
                 cursorY -= h;
-                win.Position = new PixelPoint(x, cursorY);
+                MoveTo(win, new PixelPoint(x, cursorY));
                 cursorY -= gap;
             }
             else
             {
-                win.Position = new PixelPoint(x, cursorY);
+                MoveTo(win, new PixelPoint(x, cursorY));
                 cursorY += h + gap;
             }
         }
+    }
+
+    /// <summary>
+    /// Move a card to its slot. Existing cards glide there with an ease-out
+    /// curve so older entries visibly slide up instead of teleporting; a card
+    /// that has not been placed yet is positioned immediately.
+    /// </summary>
+    private void MoveTo(CallPopupWindow win, PixelPoint target)
+    {
+        var isNew = !_placed.Contains(win);
+        _placed.Add(win);
+
+        // Already sliding to this exact spot: leave it alone.
+        if (_slideTargets.TryGetValue(win, out var pending) && pending == target)
+            return;
+
+        if (isNew || win.Position == target)
+        {
+            StopSlide(win);
+            win.Position = target;
+            return;
+        }
+
+        StopSlide(win);
+
+        var from = win.Position;
+        var startedAt = DateTime.UtcNow;
+        _slideTargets[win] = target;
+
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
+        timer.Tick += (_, _) =>
+        {
+            var t = (DateTime.UtcNow - startedAt).TotalMilliseconds / SlideDurationMs;
+            if (t >= 1)
+            {
+                win.Position = target;
+                StopSlide(win);
+                return;
+            }
+
+            // Ease-out cubic: fast start, gentle landing.
+            var e = 1 - Math.Pow(1 - t, 3);
+            win.Position = new PixelPoint(
+                (int)Math.Round(from.X + (target.X - from.X) * e),
+                (int)Math.Round(from.Y + (target.Y - from.Y) * e));
+        };
+
+        _slides[win] = timer;
+        timer.Start();
+    }
+
+    private void StopSlide(CallPopupWindow win)
+    {
+        if (_slides.Remove(win, out var timer))
+            timer.Stop();
+        _slideTargets.Remove(win);
     }
 
     /// <summary>Close every visible popup (exit / pause).</summary>
     public void CloseCurrent()
     {
         foreach (var w in _windows.ToList())
+        {
+            StopSlide(w);
+            _placed.Remove(w);
             w.CloseSilently();
+        }
         _windows.Clear();
         _speech.Cancel();
     }

@@ -43,12 +43,12 @@ public partial class App : Application
             // Connect in the background; failures surface in the tray/settings status.
             _ = MqttService.StartAsync();
 
-            // Allow "--settings" to open the settings window right away (handy for shortcuts).
-            if (Environment.GetCommandLineArgs().Any(a =>
-                    a.Equals("--settings", StringComparison.OrdinalIgnoreCase)))
-            {
+            // Allow "--settings" / "--log" to open a window right away (handy for shortcuts).
+            var args = Environment.GetCommandLineArgs();
+            if (args.Any(a => a.Equals("--settings", StringComparison.OrdinalIgnoreCase)))
                 ShowSettings();
-            }
+            else if (args.Any(a => a.Equals("--log", StringComparison.OrdinalIgnoreCase)))
+                OnReceiveLogClick(null, EventArgs.Empty);
         }
 
         base.OnFrameworkInitializationCompleted();
@@ -69,12 +69,16 @@ public partial class App : Application
         var testItem = new NativeMenuItem { Header = "发送测试消息" };
         testItem.Click += OnTestClick;
 
+        var logItem = new NativeMenuItem { Header = "接收记录…" };
+        logItem.Click += OnReceiveLogClick;
+
         var exitItem = new NativeMenuItem { Header = "退出" };
         exitItem.Click += OnExitClick;
 
         var menu = new NativeMenu();
         menu.Items.Add(settingsItem);
         menu.Items.Add(testItem);
+        menu.Items.Add(logItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(_pauseItem);
         menu.Items.Add(new NativeMenuItemSeparator());
@@ -153,6 +157,23 @@ public partial class App : Application
             Repeat = Math.Clamp(Settings.DefaultRepeat, 1, 10)
         };
         PopupService.Show(msg, Settings.SpeechEnabled ? msg.Repeat : 0);
+    }
+
+    private ReceiveLogWindow? _logWindow;
+
+    private void OnReceiveLogClick(object? sender, EventArgs e)
+    {
+        if (_logWindow is null)
+        {
+            _logWindow = new ReceiveLogWindow();
+            _logWindow.Closed += (_, _) => _logWindow = null;
+            _logWindow.Show();
+        }
+        else
+        {
+            _logWindow.Show();
+            _logWindow.Activate();
+        }
     }
 
     private void OnPauseClick(object? sender, EventArgs e)

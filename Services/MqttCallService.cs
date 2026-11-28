@@ -120,6 +120,10 @@ public class MqttCallService : IAsyncDisposable
         var msg = CallMessageParser.Parse(raw);
         Logger.Info($"收到消息: {msg.Content} (speech={msg.Speech}, repeat={msg.Repeat})");
 
+        // Archive locally so history survives broker-side data loss.
+        var willSpeak = _settings.SpeechEnabled && msg.Speech;
+        ReceiveLog.Append(msg, willSpeak, msg.Repeat);
+
         // Receipt first: the sender should learn about delivery even if the
         // popup later fails to render.
         await PublishAckAsync(msg);
