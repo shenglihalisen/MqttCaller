@@ -44,6 +44,14 @@ public partial class CallPopupWindow : Window
 
     private void ApplyAppearance()
     {
+        // Fit the popup width to the screen so it never overflows on small displays.
+        var screen = Screens.Primary ?? Screens.All.FirstOrDefault();
+        if (screen is not null && screen.Scaling > 0)
+        {
+            var maxW = screen.WorkingArea.Width / screen.Scaling * 0.92;
+            if (Width > maxW) Width = Math.Max(320, maxW);
+        }
+
         var op = Math.Clamp(_settings.Opacity, 0.3, 1.0);
 
         // Fade only the card background, not the whole window: applying

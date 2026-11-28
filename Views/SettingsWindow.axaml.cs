@@ -21,6 +21,10 @@ public partial class SettingsWindow : Window
         _settings = settings;
         _mqtt = mqtt;
         InitializeComponent();
+        ApplyAdaptiveSize();
+
+        // Re-fit when the monitor layout or DPI scaling changes.
+        Screens.Changed += OnScreensChanged;
 
         _mqtt.StatusChanged += OnStatusChanged;
         Closing += OnClosing;
@@ -35,6 +39,27 @@ public partial class SettingsWindow : Window
         AckTopicBox.TextChanged += (_, _) => UpdateTopicHint();
     }
 
+    /// <summary>
+    /// Fit the window to the current screen: height grows with content up to a
+    /// share of the working area, width shrinks on small screens. Combined with
+    /// SizeToContent="Height" this keeps the window snug around its content.
+    /// </summary>
+    private void ApplyAdaptiveSize()
+    {
+        var screen = Screens.Primary ?? Screens.All.FirstOrDefault();
+        if (screen is null) return;
+
+        var wa = screen.WorkingArea;
+        var scaling = screen.Scaling <= 0 ? 1.0 : screen.Scaling;
+        var maxH = wa.Height / scaling * 0.88;
+        var maxW = wa.Width / scaling * 0.92;
+
+        MaxHeight = Math.Max(480, maxH);
+        Width = Math.Max(460, Math.Min(580, maxW));
+    }
+
+    private void OnScreensChanged(object? sender, EventArgs e) => ApplyAdaptiveSize();
+
     private void OnClosing(object? sender, WindowClosingEventArgs e)
     {
         if (_allowClose) return;
@@ -47,6 +72,7 @@ public partial class SettingsWindow : Window
     {
         _allowClose = true;
         _mqtt.StatusChanged -= OnStatusChanged;
+        Screens.Changed -= OnScreensChanged;
         Close();
     }
 
