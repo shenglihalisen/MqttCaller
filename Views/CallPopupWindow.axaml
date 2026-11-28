@@ -1,0 +1,99 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        x:Class="StandaloneCaller.Views.CallPopupWindow"
+        Width="620"
+        ShowInTaskbar="False"
+        SystemDecorations="None"
+        TransparencyLevelHint="Transparent"
+        SizeToContent="Height"
+        Topmost="True"
+        CanResize="False"
+        Background="Transparent">
+
+    <Border x:Name="RootBorder"
+            Margin="12"
+            CornerRadius="18"
+            ClipToBounds="True"
+            Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            BoxShadow="0 12 32 0 #50000000">
+
+        <Grid RowDefinitions="Auto,Auto,Auto">
+
+            <!-- Accent top line -->
+            <Border Grid.Row="0" Height="4"
+                    Background="{DynamicResource AccentFillColorDefaultBrush}" />
+
+            <!-- Body -->
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto"
+                  ColumnSpacing="20"
+                  Margin="24,22,20,24">
+
+                <!-- Icon badge -->
+                <Border x:Name="IconBorder"
+                        Grid.Column="0"
+                        Width="56" Height="56"
+                        CornerRadius="16"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource AccentFillColorDefaultBrush}">
+                    <PathIcon Width="28" Height="28"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              Data="M12 2C13.1 2 14 2.9 14 4V5.08C15.21 5.56 16.19 6.54 16.67 7.75H17C18.1 7.75 19 8.65 19 9.75V13.25C19 14.35 18.1 15.25 17 15.25H16.67C16.19 16.46 15.21 17.44 14 17.92V19C14 20.1 13.1 21 12 21S10 20.1 10 19V17.92C8.79 17.44 7.81 16.46 7.33 15.25H7C5.9 15.25 5 14.35 5 13.25V9.75C5 8.65 5.9 7.75 7 7.75H7.33C7.81 6.54 8.79 5.56 10 5.08V4C10 2.9 10.9 2 12 2Z"
+                              Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                </Border>
+
+                <!-- Text -->
+                <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="喊人通知"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Opacity="0.7"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <!-- Marquee: ScrollViewer with hidden bars; code scrolls Offset horizontally -->
+                    <ScrollViewer x:Name="MarqueeViewport"
+                                  Height="36"
+                                  HorizontalScrollBarVisibility="Hidden"
+                                  VerticalScrollBarVisibility="Disabled"
+                                  HorizontalAlignment="Stretch">
+                        <TextBlock x:Name="ContentText"
+                                   Text=""
+                                   FontSize="24"
+                                   FontWeight="SemiBold"
+                                   HorizontalAlignment="Left"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    </ScrollViewer>
+                </StackPanel>
+
+                <!-- Close -->
+                <Button Grid.Column="2"
+                        Width="48" Height="48"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Right"
+                        CornerRadius="12"
+                        ToolTip.Tip="关闭"
+                        Click="CloseButton_OnClick">
+                    <PathIcon Width="18" Height="18"
+                              Data="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"
+                              Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </Button>
+            </Grid>
+
+            <!-- Countdown bar -->
+            <ProgressBar Grid.Row="2"
+                         x:Name="CountdownBar"
+                         Minimum="0" Maximum="100"
+                         Value="100"
+                         Height="6"
+                         Margin="0,0,0,0"
+                         Background="{DynamicResource ControlFillColorDefaultBrush}"
+                         Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
+        </Grid>
+    </Border>
+</Window>
