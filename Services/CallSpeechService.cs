@@ -3,15 +3,21 @@ using System.Speech.Synthesis;
 namespace StandaloneCaller.Services;
 
 /// <summary>
-/// Speaks a message N times using Windows SAPI, with an accurate completion
-/// callback so the popup can start its countdown right when speech ends.
+/// Speaks messages using Windows SAPI. Calls are queued so that several
+/// announcements arriving at once are all read out instead of cutting each
+/// other off. The completion callback fires when that item's repeats finish.
 /// </summary>
 public class CallSpeechService : IDisposable
 {
     private readonly SpeechSynthesizer _synth;
+    private readonly Queue<Item> _queue = new();
+
     private int _remaining;
     private string _currentText = "";
-    private Action? _onAllDone;
+    private Action? _onCurrentDone;
+    private bool _busy;
+
+    private readonly record struct Item(string Text, int Times, Action? OnDone);
 
     public CallSpeechService()
     {
@@ -21,7 +27,8 @@ public class CallSpeechService : IDisposable
     }
 
     /// <summary>
-    /// Speak text <paramref name="times"/> times, then invoke <paramref name="onDone"/>.
+    /// Queue text to be spoken <paramref name="times"/> times, then invoke
+    /// <paramref name="onDone"/>.
     /// </summary>
     public void Speak(string text, int times, Action? onDone)
     {
@@ -31,40 +38,64 @@ public class CallSpeechService : IDisposable
             return;
         }
 
-        Cancel();
-        _currentText = text;
-        _remaining = times;
-        _onAllDone = onDone;
-        try { _synth.SpeakAsync(text); }
-        catch { onDone?.Invoke(); }
+        _queue.Enqueue(new Item(text, times, onDone));
+        if (!_busy) StartNext();
+    }
+
+    private void StartNext()
+    {
+        if (_queue.Count == 0)
+        {
+            _busy = false;
+            return;
+        }
+
+        var item = _queue.Dequeue();
+        _busy = true;
+        _currentText = item.Text;
+        _remaining = item.Times;
+        _onCurrentDone = item.OnDone;
+
+        try { _synth.SpeakAsync(item.Text); }
+        catch
+        {
+            // Synthesis unavailable: still honour the callback.
+            FinishCurrent();
+        }
     }
 
     private void OnSpeakCompleted(object? sender, SpeakCompletedEventArgs e)
     {
-        if (_remaining <= 0) return;
+        if (!_busy) return;
+
         _remaining--;
         if (_remaining > 0)
         {
             try { _synth.SpeakAsync(_currentText); }
-            catch { InvokeDone(); }
+            catch { FinishCurrent(); }
         }
         else
         {
-            InvokeDone();
+            FinishCurrent();
         }
     }
 
-    private void InvokeDone()
+    private void FinishCurrent()
     {
-        var done = _onAllDone;
-        _onAllDone = null;
+        var done = _onCurrentDone;
+        _onCurrentDone = null;
+        _remaining = 0;
         done?.Invoke();
+        StartNext();
     }
 
+    /// <summary>Drop everything queued and stop the current utterance.</summary>
     public void Cancel()
     {
+        _queue.Clear();
+        _busy = false;
         _remaining = 0;
-        _onAllDone = null;
+        _onCurrentDone = null;
         try { _synth.SpeakAsyncCancelAll(); } catch { }
     }
 
