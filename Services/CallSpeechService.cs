@@ -1,30 +1,60 @@
+using System.Diagnostics;
 using System.Speech.Synthesis;
 
 namespace StandaloneCaller.Services;
 
 /// <summary>
-/// Speaks messages using Windows SAPI. Calls are queued so that several
-/// announcements arriving at once are all read out instead of cutting each
-/// other off. The completion callback fires when that item's repeats finish.
+/// Speaks announcement text with a queued, cancellable queue.
+///
+/// Backends:
+///   Windows  - System.Speech (SAPI), gives an accurate completion event.
+///   macOS    - /usr/bin/say, a system tool present on every Mac.
+///   Other    - silent; callbacks still fire so popups behave the same.
 /// </summary>
 public class CallSpeechService : IDisposable
 {
-    private readonly SpeechSynthesizer _synth;
+    private enum Backend { None, Sapi, MacSay }
+
+    private readonly Backend _backend;
+    private readonly SpeechSynthesizer? _synth;
     private readonly Queue<Item> _queue = new();
 
     private int _remaining;
     private string _currentText = "";
     private Action? _onCurrentDone;
     private bool _busy;
+    private Process? _sayProcess;
 
     private readonly record struct Item(string Text, int Times, Action? OnDone);
 
     public CallSpeechService()
     {
-        _synth = new SpeechSynthesizer();
-        try { _synth.SetOutputToDefaultAudioDevice(); } catch { /* no audio device */ }
-        _synth.SpeakCompleted += OnSpeakCompleted;
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                _synth = new SpeechSynthesizer();
+                _synth.SetOutputToDefaultAudioDevice();
+                _synth.SpeakCompleted += OnSapiCompleted;
+                _backend = Backend.Sapi;
+            }
+            catch
+            {
+                _backend = Backend.None;
+            }
+        }
+        else if (OperatingSystem.IsMacOS() && File.Exists("/usr/bin/say"))
+        {
+            _backend = Backend.MacSay;
+        }
+        else
+        {
+            _backend = Backend.None;
+        }
     }
+
+    /// <summary>True when audio playback is actually available.</summary>
+    public bool IsAvailable => _backend != Backend.None;
 
     /// <summary>
     /// Queue text to be spoken <paramref name="times"/> times, then invoke
@@ -32,7 +62,7 @@ public class CallSpeechService : IDisposable
     /// </summary>
     public void Speak(string text, int times, Action? onDone)
     {
-        if (string.IsNullOrWhiteSpace(text) || times <= 0)
+        if (string.IsNullOrWhiteSpace(text) || times <= 0 || _backend == Backend.None)
         {
             onDone?.Invoke();
             return;
@@ -56,7 +86,26 @@ public class CallSpeechService : IDisposable
         _remaining = item.Times;
         _onCurrentDone = item.OnDone;
 
-        try { _synth.SpeakAsync(item.Text); }
+        SpeakOnce(item.Text);
+    }
+
+    private void SpeakOnce(string text)
+    {
+        try
+        {
+            if (_backend == Backend.Sapi)
+            {
+                _synth!.SpeakAsync(text);
+            }
+            else if (_backend == Backend.MacSay)
+            {
+                StartMacSay(text);
+            }
+            else
+            {
+                FinishCurrent();
+            }
+        }
         catch
         {
             // Synthesis unavailable: still honour the callback.
@@ -64,20 +113,48 @@ public class CallSpeechService : IDisposable
         }
     }
 
-    private void OnSpeakCompleted(object? sender, SpeakCompletedEventArgs e)
+    // ---------- macOS ----------
+    private void StartMacSay(string text)
+    {
+        var psi = new ProcessStartInfo("/usr/bin/say")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        // ArgumentList handles quoting/escaping correctly for arbitrary text.
+        psi.ArgumentList.Add(text);
+
+        var p = Process.Start(psi);
+        if (p is null)
+        {
+            FinishCurrent();
+            return;
+        }
+
+        _sayProcess = p;
+        p.EnableRaisingEvents = true;
+        p.Exited += (_, _) =>
+        {
+            try { p.Dispose(); } catch { }
+            OnUtteranceDone();
+        };
+    }
+
+    // ---------- Windows SAPI ----------
+    private void OnSapiCompleted(object? sender, SpeakCompletedEventArgs e) => OnUtteranceDone();
+
+    /// <summary>One utterance finished; either repeat or move to the next item.</summary>
+    private void OnUtteranceDone()
     {
         if (!_busy) return;
 
         _remaining--;
         if (_remaining > 0)
-        {
-            try { _synth.SpeakAsync(_currentText); }
-            catch { FinishCurrent(); }
-        }
+            SpeakOnce(_currentText);
         else
-        {
             FinishCurrent();
-        }
     }
 
     private void FinishCurrent()
@@ -96,15 +173,28 @@ public class CallSpeechService : IDisposable
         _busy = false;
         _remaining = 0;
         _onCurrentDone = null;
-        try { _synth.SpeakAsyncCancelAll(); } catch { }
+
+        try
+        {
+            if (_backend == Backend.Sapi) _synth?.SpeakAsyncCancelAll();
+            else if (_backend == Backend.MacSay) _sayProcess?.Kill();
+        }
+        catch { }
     }
 
-    public void SetVolume(int volume) => _synth.Volume = Math.Clamp(volume, 0, 100);
+    public void SetVolume(int volume)
+    {
+        if (_synth is not null) _synth.Volume = Math.Clamp(volume, 0, 100);
+    }
 
     public void Dispose()
     {
         Cancel();
-        _synth.SpeakCompleted -= OnSpeakCompleted;
-        _synth.Dispose();
+        if (_synth is not null)
+        {
+            _synth.SpeakCompleted -= OnSapiCompleted;
+            _synth.Dispose();
+        }
+        try { _sayProcess?.Dispose(); } catch { }
     }
 }

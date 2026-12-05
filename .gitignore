@@ -5,3 +5,8 @@ publish/
 .vs/
 .idea/
 *.suo
+# Cross-platform publish outputs (build artifacts, not source)
+publish-osx-arm64/
+publish-osx-x64/
+dist/
+installer/

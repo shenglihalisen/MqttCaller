@@ -64,8 +64,26 @@ public class AppSettings
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    public static string ConfigDir =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MqttCaller");
+    /// <summary>
+    /// Per-user config folder. Windows keeps the existing
+    /// %LocalAppData%\MqttCaller so upgrades find their settings; macOS uses
+    /// the conventional ~/Library/Application Support location.
+    /// </summary>
+    public static string ConfigDir
+    {
+        get
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                return Path.Combine(home, "Library", "Application Support", "MqttCaller");
+            }
+
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "MqttCaller");
+        }
+    }
 
     private static string ConfigPath => Path.Combine(ConfigDir, "settings.json");
 

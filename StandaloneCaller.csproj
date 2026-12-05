@@ -2,7 +2,9 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- Cross-platform target so the same code builds for Windows and macOS.
+         Windows-only bits (speech, registry autostart) are guarded at runtime. -->
+    <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -10,9 +12,8 @@
     <AssemblyName>MqttCaller</AssemblyName>
     <RootNamespace>StandaloneCaller</RootNamespace>
     <ApplicationIcon>Assets/icon.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
-    <!-- Single-file self-contained publish defaults -->
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Version>1.2.0</Version>
+    <!-- Single-file self-contained publish defaults (RID supplied per platform) -->
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
