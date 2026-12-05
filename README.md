@@ -1,3 +1,8 @@
+> ⚠️ **本仓库已归档，不再维护。** 喊人系统的三个项目已用 `git subtree` 合并到统一仓库 **[shenglihalisen/caller-suite](https://github.com/shenglihalisen/caller-suite)**（公开）。本仓库对应新仓库的 `standalone/` 目录（独立托盘接收端）。后续更新、Issue 与 PR 请前往新仓库；本仓库仅只读保留历史与 Release，供旧版本参考。
+
+> ⚠️ **ARCHIVED — no longer maintained.** Merged via `git subtree` into **[shenglihalisen/caller-suite](https://github.com/shenglihalisen/caller-suite)** (see `standalone/`). Please use the new repo for updates, issues and pull requests.
+
+---
 # MQTT 喊人 · 独立版 / MQTT Caller Standalone
 
 不需要安装 ClassIsland，双击即可运行的托盘小工具。收到 MQTT 喊人消息后，在屏幕上弹出通知窗并按需朗读。
