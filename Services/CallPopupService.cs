@@ -172,7 +172,17 @@ public class CallPopupService
         if (_slideTargets.TryGetValue(win, out var pending) && pending == target)
             return;
 
-        if (isNew || win.Position == target)
+        // Treat sub-pixel differences as "already there". Some window managers
+        // report slightly different pixel positions after a move, and reacting
+        // to that makes the whole card jitter.
+        if (Math.Abs(win.Position.X - target.X) <= 1 && Math.Abs(win.Position.Y - target.Y) <= 1)
+        {
+            _slideTargets[win] = target;
+            if (isNew) _slideTargets.Remove(win);
+            return;
+        }
+
+        if (isNew)
         {
             StopSlide(win);
             win.Position = target;

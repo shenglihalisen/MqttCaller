@@ -1,8 +1,11 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using StandaloneCaller.Models;
+using StandaloneCaller.Services;
+using System.Globalization;
 
 namespace StandaloneCaller.Views;
 
@@ -12,6 +15,12 @@ namespace StandaloneCaller.Views;
 /// </summary>
 public partial class CallPopupWindow : Window
 {
+    /// <summary>Overflow below this many pixels is left alone (no jitter for rounding).</summary>
+    private const double MinMarqueeOverflow = 12;
+
+    /// <summary>Frames to hold at the end of the run before wrapping (30ms each).</summary>
+    private const int PauseFramesAtEnd = 40;
+
     private DispatcherTimer? _countdownTimer;
     private DispatcherTimer? _marqueeTimer;
     private Action? _onClosed;
@@ -21,6 +30,8 @@ public partial class CallPopupWindow : Window
 
     private double _marqueeOffset;
     private double _marqueeMax;
+    private int _marqueePauseFrames;
+    private double _lastLayoutWidth;
 
     public CallPopupWindow(AppSettings settings)
     {
@@ -39,11 +50,25 @@ public partial class CallPopupWindow : Window
     {
         ApplyAppearance();
         PositionOnScreen();   // initial guess; the service re-stacks all popups afterwards
+        _lastLayoutWidth = Width;
+        SizeChanged += OnPopupSizeChanged;
+
         Dispatcher.UIThread.Post(SetupMarquee, DispatcherPriority.Background);
 
         // Report the measured size so stacking uses real heights, not estimates.
         Dispatcher.UIThread.Post(() => ReadyForLayout?.Invoke(this, EventArgs.Empty),
             DispatcherPriority.Loaded);
+    }
+
+    /// <summary>
+    /// Recompute the scroll range when the card width actually changes (screen
+    /// resize, adaptive width), but ignore no-op size notifications.
+    /// </summary>
+    private void OnPopupSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (Math.Abs(e.NewSize.Width - _lastLayoutWidth) < 1) return;
+        _lastLayoutWidth = e.NewSize.Width;
+        Dispatcher.UIThread.Post(SetupMarquee, DispatcherPriority.Background);
     }
 
     /// <summary>
@@ -125,31 +150,70 @@ public partial class CallPopupWindow : Window
 
     /// <summary>
     /// One-way marquee: only scrolls when the text is wider than the viewport.
-    /// Width is estimated from character count because layout measurement can
-    /// report the stretched viewport width instead of the real text width.
+    ///
+    /// Width used to be estimated from character counts. A few pixels of
+    /// estimation error then produced a tiny scroll range, so the offset hit
+    /// the end within 2-3 frames and reset to zero — the text visibly jittered.
+    /// Now the width is measured properly, small overflows are not animated at
+    /// all, and the end of the run pauses briefly before wrapping.
     /// </summary>
     private void SetupMarquee()
     {
         _marqueeTimer?.Stop();
+        _marqueeTimer = null;
         _marqueeOffset = 0;
+        _marqueePauseFrames = 0;
         MarqueeViewport.Offset = new Vector(0, 0);
 
         var s = ContentText.Text ?? "";
-        var textW = s.Sum(c => c > 0x7F ? 24.0 : 13.0);
+        if (s.Length == 0) return;
+
+        var textW = MeasureTextWidth(s);
         var viewW = MarqueeViewport.Bounds.Width;
-        if (viewW <= 1) viewW = 400;
+        if (viewW <= 1) viewW = Width > 0 ? Math.Max(200, Width - 80) : 400;
 
         _marqueeMax = Math.Max(0, textW - viewW);
-        if (_marqueeMax <= 2) return;
+        if (_marqueeMax <= MinMarqueeOverflow) return;
 
         _marqueeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
         _marqueeTimer.Tick += (_, _) =>
         {
-            _marqueeOffset += 1.5;
-            if (_marqueeOffset >= _marqueeMax) _marqueeOffset = 0;
+            if (_marqueeOffset >= _marqueeMax)
+            {
+                // Hold at the end so wrapping back is not a jarring jump.
+                if (++_marqueePauseFrames < PauseFramesAtEnd) return;
+                _marqueeOffset = 0;
+                _marqueePauseFrames = 0;
+            }
+            else
+            {
+                _marqueeOffset += 1.5;
+                if (_marqueeOffset > _marqueeMax) _marqueeOffset = _marqueeMax;
+            }
             MarqueeViewport.Offset = new Vector(_marqueeOffset, 0);
         };
         _marqueeTimer.Start();
+    }
+
+    /// <summary>Measure the rendered text width using the control's own font.</summary>
+    private double MeasureTextWidth(string text)
+    {
+        try
+        {
+            var ft = new FormattedText(
+                text,
+                CultureInfo.CurrentCulture,
+                FlowDirection.LeftToRight,
+                new Typeface(ContentText.FontFamily, ContentText.FontStyle, ContentText.FontWeight),
+                ContentText.FontSize,
+                Brushes.Black);
+            return ft.Width;
+        }
+        catch
+        {
+            // Fallback estimate if the platform cannot build a FormattedText.
+            return text.Sum(c => c > 0x7F ? ContentText.FontSize : ContentText.FontSize * 0.55);
+        }
     }
 
     /// <summary>
